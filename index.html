@@ -46,6 +46,9 @@ body{font-family:Inter,Arial,sans-serif;background:#eef3f1;margin:0;padding:24px
 .pitch-toolbar{display:flex;flex-direction:column;gap:5px}
 .pitch-tool{width:28px;height:26px;border:1px solid #cfd8dc;border-radius:6px;background:#fff;font-size:14px;line-height:1;cursor:pointer;padding:0}
 .pitch-tool.active{background:#005c4b;color:#fff;border-color:#005c4b}
+.pitch-tool.lock-toggle{border-width:2px;font-size:15px;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.pitch-tool.lock-toggle:not(.active){background:#f59e0b;color:#111827;border-color:#b45309}
+.pitch-tool.lock-toggle.active{background:#0f766e;color:#fff;border-color:#0f766e}
 .pitch-tool svg{display:block;width:16px;height:16px;margin:auto;color:currentColor}
 .pitch{background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%),repeating-linear-gradient(90deg,#3d9f43 0,#3d9f43 26px,#46aa4a 26px,#46aa4a 52px);border-radius:18px;width:100%;aspect-ratio:1/1;position:relative;overflow:hidden;touch-action:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .pitch:before{content:'';position:absolute;inset:20px;border:2px solid #fff;pointer-events:none}
@@ -371,6 +374,7 @@ function collectSessionState(){
     }));
     return {
       heading:heading ? heading.innerHTML : 'DIAGRAM TITLE',
+      locked:pitch.dataset.locked==='true',
       items,
       arrows
     };
@@ -414,6 +418,7 @@ function restorePitchState(pitch,state){
     const group=groups[groups.length-1];
     if(group)drawArrow(group,start,end);
   });
+  setPitchLocked(pitch,!!state.locked);
 }
 
 function restoreSessionState(){
@@ -497,6 +502,7 @@ function scalePitchContents(pitch,sx,sy){
 function setActiveTool(type,pitch){
   if(type==='clear'){
     if(!pitch)return;
+    if(isPitchLocked(pitch))return;
     if(confirm('Clear this diagram?'))clearDiagram(pitch);
     activeTool='hand';
     document.querySelectorAll('.pitch-tool').forEach(btn=>{
@@ -514,9 +520,39 @@ function setActiveTool(type,pitch){
   });
 }
 
+function isPitchLocked(pitch){
+  return pitch?.dataset.locked==='true';
+}
+
+function setPitchLocked(pitch,locked){
+  if(!pitch)return;
+  pitch.dataset.locked=locked ? 'true' : 'false';
+  const title=pitch.querySelector('.pitch-heading');
+  if(title){
+    title.contentEditable=locked ? 'false' : 'true';
+    title.style.opacity=locked ? '0.92' : '';
+  }
+  const lockButton=pitch.parentElement?.querySelector('.lock-toggle');
+  if(lockButton){
+    lockButton.classList.toggle('active',locked);
+    lockButton.title=locked ? 'Unlock diagram' : 'Lock diagram';
+    lockButton.textContent=locked ? '🔒' : '🔓';
+  }
+}
+
 function createToolbar(pitch){
   const bar=document.createElement('div');
   bar.className='pitch-toolbar';
+  const lockButton=document.createElement('button');
+  lockButton.type='button';
+  lockButton.className='pitch-tool lock-toggle';
+  lockButton.title='Lock diagram';
+  lockButton.textContent='🔓';
+  lockButton.addEventListener('click',(event)=>{
+    event.stopPropagation();
+    setPitchLocked(pitch,!isPitchLocked(pitch));
+  });
+  bar.appendChild(lockButton);
   TOOL_CONFIG.forEach(({type,icon,title})=>{
     const button=document.createElement('button');
     button.type='button';
@@ -569,6 +605,7 @@ function attachItemDrag(item,pitch){
   };
   item.addEventListener('pointerdown',(event)=>{
     event.stopPropagation();
+    if(isPitchLocked(pitch))return;
     if(activeTool==='delete'){
       item.remove();
       return;
@@ -779,6 +816,7 @@ function attachArrowInteractions(group,pitch){
 
   group.addEventListener('pointerdown',(event)=>{
     event.stopPropagation();
+    if(isPitchLocked(pitch))return;
     if(activeTool==='delete'){
       if(selectedArrow===group)selectedArrow=null;
       group.remove();
@@ -862,6 +900,7 @@ function setupPitch(pitch){
     if(event.target!==pitch&&event.target!==layer){
       return;
     }
+    if(isPitchLocked(pitch))return;
     clearSquareSelection();
     if(activeTool==='hand' || activeTool==='delete'){
       clearArrowSelection();
@@ -874,6 +913,7 @@ function setupPitch(pitch){
     else if(activeTool==='arrowWavy')createArrow(pitch,point,'wavy');
     else makeItem(activeTool,pitch,point);
   });
+  setPitchLocked(pitch,false);
 }
 
 document.querySelectorAll('.pitch').forEach(setupPitch);
